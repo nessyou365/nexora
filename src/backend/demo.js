@@ -1,11 +1,14 @@
-// Local demo adapter. It intentionally stays separate from Supabase so the demo
+// Local demo adapter. It intentionally stays separate from Firebase so the demo
 // remains usable without network access or project credentials.
 const prefix = 'nexora-demo:'
 const read = (table) => {
   try { return JSON.parse(localStorage.getItem(`${prefix}${table}`) || '[]') } catch { return [] }
 }
 const write = (table, rows) => {
-  try { localStorage.setItem(`${prefix}${table}`, JSON.stringify(rows)) } catch { /* storage can be disabled */ }
+  try {
+    localStorage.setItem(`${prefix}${table}`, JSON.stringify(rows))
+    window.dispatchEvent(new CustomEvent('nexora:demo-data', { detail: { table } }))
+  } catch { /* storage can be disabled */ }
 }
 
 export const demoData = {

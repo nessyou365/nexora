@@ -1,0 +1,144 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function owns(field) { return signedIn() && request.resource.data[field] == request.auth.uid; }
+    function isConversationMember(conversationId) {
+      return signedIn() && exists(/databases/$(database)/documents/conversation_members/member_$(conversationId)_$(request.auth.uid));
+    }
+    function isClubMember(clubId) {
+      return signedIn() && exists(/databases/$(database)/documents/club_members/club_members_$(clubId)_$(request.auth.uid));
+    }
+    function isClubAdmin(clubId) {
+      return isClubMember(clubId)
+        && get(/databases/$(database)/documents/club_members/club_members_$(clubId)_$(request.auth.uid)).data.role in ['admin', 'owner'];
+    }
+
+    match /profiles/{userId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == userId && request.resource.data.id == userId;
+      allow delete: if signedIn() && request.auth.uid == userId;
+    }
+    match /posts/{postId} {
+      allow read: if signedIn();
+      allow create: if owns('author_id');
+      allow update, delete: if signedIn() && resource.data.author_id == request.auth.uid;
+    }
+    match /comments/{commentId} {
+      allow read: if signedIn();
+      allow create: if owns('author_id');
+      allow update, delete: if signedIn() && resource.data.author_id == request.auth.uid;
+    }
+    match /post_likes/{likeId} {
+      allow read: if signedIn();
+      allow create: if owns('user_id');
+      allow delete: if signedIn() && resource.data.user_id == request.auth.uid;
+    }
+    match /post_poll_votes/{voteId} {
+      allow read: if signedIn();
+      allow create, update: if owns('user_id');
+      allow delete: if signedIn() && resource.data.user_id == request.auth.uid;
+    }
+    match /bookmarks/{bookmarkId} {
+      allow read: if signedIn() && resource.data.user_id == request.auth.uid;
+      allow create: if owns('user_id');
+      allow delete: if signedIn() && resource.data.user_id == request.auth.uid;
+    }
+    match /follows/{followId} {
+      allow read: if signedIn();
+      allow create: if owns('follower_id');
+      allow delete: if signedIn() && resource.data.follower_id == request.auth.uid;
+    }
+    match /clubs/{clubId} {
+      allow read: if signedIn();
+      allow create: if owns('created_by');
+      allow update, delete: if signedIn() && resource.data.created_by == request.auth.uid;
+    }
+    match /club_members/{membershipId} {
+      allow read: if signedIn();
+      allow create: if owns('user_id') && request.resource.data.role == 'member';
+      allow update: if isClubAdmin(resource.data.club_id)
+        && request.resource.data.user_id == resource.data.user_id
+        && request.resource.data.club_id == resource.data.club_id;
+      allow delete: if signedIn() && (resource.data.user_id == request.auth.uid || isClubAdmin(resource.data.club_id));
+    }
+    match /club_opinions/{opinionId} {
+      allow read: if signedIn();
+      allow create: if owns('author_id') && isClubMember(request.resource.data.club_id);
+      allow update, delete: if signedIn() && (resource.data.author_id == request.auth.uid || isClubAdmin(resource.data.club_id));
+    }
+    match /club_opinion_votes/{voteId} {
+      allow read: if signedIn();
+      allow create: if owns('user_id') && isClubMember(get(/databases/$(database)/documents/club_opinions/$(request.resource.data.opinion_id)).data.club_id);
+      allow delete: if signedIn() && resource.data.user_id == request.auth.uid;
+    }
+    match /events/{eventId} {
+      allow read: if signedIn();
+      allow create: if owns('organizer_id');
+      allow update, delete: if signedIn() && resource.data.organizer_id == request.auth.uid;
+    }
+    match /event_attendees/{attendanceId} {
+      allow read: if signedIn();
+      allow create, update: if owns('user_id');
+      allow delete: if signedIn() && resource.data.user_id == request.auth.uid;
+    }
+    match /ideas/{ideaId} {
+      allow read: if signedIn();
+      allow create: if owns('author_id');
+      allow update, delete: if signedIn() && resource.data.author_id == request.auth.uid;
+    }
+    match /idea_votes/{voteId} {
+      allow read: if signedIn();
+      allow create: if owns('user_id');
+      allow delete: if signedIn() && resource.data.user_id == request.auth.uid;
+    }
+    match /idea_comments/{commentId} {
+      allow read: if signedIn();
+      allow create: if owns('author_id');
+      allow update, delete: if signedIn() && resource.data.author_id == request.auth.uid;
+    }
+    match /notifications/{notificationId} {
+      allow read, update: if signedIn() && resource.data.recipient_id == request.auth.uid;
+      allow create: if false;
+      allow delete: if signedIn() && resource.data.recipient_id == request.auth.uid;
+    }
+    match /conversation_members/{membershipId} {
+      allow read: if signedIn() && (resource.data.user_id == request.auth.uid || isConversationMember(resource.data.conversation_id));
+      allow create: if signedIn() && (request.resource.data.user_id == request.auth.uid || get(/databases/$(database)/documents/conversations/$(request.resource.data.conversation_id)).data.created_by == request.auth.uid);
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.user_id == request.auth.uid;
+    }
+    match /conversations/{conversationId} {
+      allow read, update: if isConversationMember(conversationId);
+      allow create: if owns('created_by');
+      allow delete: if signedIn() && resource.data.created_by == request.auth.uid;
+    }
+    match /messages/{messageId} {
+      allow read: if isConversationMember(resource.data.conversation_id);
+      allow create: if owns('sender_id') && isConversationMember(request.resource.data.conversation_id);
+      allow update, delete: if signedIn() && resource.data.sender_id == request.auth.uid && isConversationMember(resource.data.conversation_id);
+    }
+    match /marketplace_items/{itemId} {
+      allow read: if signedIn();
+      allow create: if owns('seller_id');
+      allow update, delete: if signedIn() && resource.data.seller_id == request.auth.uid;
+    }
+    match /user_challenges/{challengeId} {
+      allow read: if signedIn() && resource.data.user_id == request.auth.uid;
+      allow create: if owns('user_id');
+      allow update, delete: if signedIn() && resource.data.user_id == request.auth.uid;
+    }
+    match /user_achievements/{achievementId} {
+      allow read: if signedIn() && resource.data.user_id == request.auth.uid;
+      allow create, update: if owns('user_id');
+      allow delete: if signedIn() && resource.data.user_id == request.auth.uid;
+    }
+    match /game_scores/{scoreId} {
+      allow read: if signedIn() && resource.data.user_id == request.auth.uid;
+      allow create, update: if owns('user_id');
+      allow delete: if signedIn() && resource.data.user_id == request.auth.uid;
+    }
+    match /challenges/{challengeId} { allow read: if signedIn(); allow write: if false; }
+    match /achievements/{achievementId} { allow read: if signedIn(); allow write: if false; }
+  }
+}
